@@ -1,0 +1,123 @@
+{
+  "demo_main": {
+    "name": "Учебный пример",
+    "goal": 8,
+    "rows": [
+      {
+        "name": "Контрольная",
+        "weight": "40",
+        "grade": "8"
+      },
+      {
+        "name": "Проект",
+        "weight": "40",
+        "grade": null
+      },
+      {
+        "name": "Экзамен",
+        "weight": "20",
+        "grade": null
+      }
+    ]
+  },
+  "demo_weights": {
+    "name": "Разные веса",
+    "goal": 8,
+    "rows": [
+      {
+        "name": "Квиз 1",
+        "weight": "15",
+        "grade": "7"
+      },
+      {
+        "name": "Квиз 2",
+        "weight": "15",
+        "grade": null
+      },
+      {
+        "name": "Работа в классе 1",
+        "weight": "5",
+        "grade": "8"
+      },
+      {
+        "name": "КР",
+        "weight": "20",
+        "grade": "4.2"
+      },
+      {
+        "name": "Работа в классе 2",
+        "weight": "5",
+        "grade": null
+      },
+      {
+        "name": "Экзамен",
+        "weight": "40",
+        "grade": null
+      }
+    ]
+  },
+  "demo_draft": {
+    "name": "Черновик: веса 60%",
+    "goal": 8,
+    "rows": [
+      {
+        "name": "Контрольная",
+        "weight": "40",
+        "grade": "8"
+      },
+      {
+        "name": "Проект",
+        "weight": "20",
+        "grade": null
+      }
+    ]
+  },
+  "demo_zero": {
+    "name": "Полученный ноль",
+    "goal": 8,
+    "rows": [
+      {
+        "name": "Контрольная",
+        "weight": "40",
+        "grade": "0"
+      },
+      {
+        "name": "Проект",
+        "weight": "40",
+        "grade": null
+      },
+      {
+        "name": "Экзамен",
+        "weight": "20",
+        "grade": null
+      }
+    ]
+  },
+  "demo_finished": {
+    "name": "Все работы оценены",
+    "goal": 8,
+    "rows": [
+      {
+        "name": "Итоговая работа",
+        "weight": "100",
+        "grade": "7.5"
+      }
+    ]
+  },
+  "demo_secured": {
+    "name": "Цель уже обеспечена",
+    "goal": 8,
+    "rows": [
+      {
+        "name": "Накопленная оценка",
+        "weight": "80",
+        "grade": "10"
+      },
+      {
+        "name": "Экзамен",
+        "weight": "20",
+        "grade": null
+      }
+    ]
+  }
+}
