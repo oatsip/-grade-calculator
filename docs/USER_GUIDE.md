@@ -23,7 +23,7 @@
 
 Нужен **Python 3.9–3.12**. Если Python не установлен, скачайте установщик подходящей версии с [python.org](https://www.python.org/downloads/). При первой установке зависимостей нужен интернет. После установки приложение работает без интернета.
 
-На [странице проекта](https://github.com/oatsip/calc) нажмите **Code → Download ZIP** и распакуйте архив. Найдите папку, в которой лежат `app.py`, `Start.command` и `requirements.txt`.
+На [странице проекта](https://github.com/oatsip/-grade-calculator) нажмите **Code → Download ZIP** и распакуйте архив. Найдите папку, в которой лежат `app.py`, `Start.command` и `requirements.txt`.
 
 ### macOS
 
