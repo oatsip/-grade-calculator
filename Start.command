@@ -40,7 +40,7 @@ if ! supported_python .venv/bin/python; then
   echo 'Переместите или удалите только папку .venv и запустите команду снова.'
   exit 1
 fi
-if ! .venv/bin/python -c 'import streamlit; raise SystemExit(streamlit.__version__ != "1.50.0")' 2>/dev/null; then
+if ! .venv/bin/python -c 'import streamlit, matplotlib; raise SystemExit(streamlit.__version__ != "1.50.0" or matplotlib.__version__ != "3.9.4")' 2>/dev/null; then
   .venv/bin/python -m pip install -r requirements.txt
 fi
 

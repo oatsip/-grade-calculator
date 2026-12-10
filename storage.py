@@ -117,3 +117,4 @@ def import_subjects(incoming: dict[str, Subject], path: Path = DATA) -> int:
         current[uuid4().hex] = Subject(name=name, goal=subject['goal'], rows=subject['rows'])
     write(current, path)
     return len(incoming)
+

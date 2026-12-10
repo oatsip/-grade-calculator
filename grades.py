@@ -114,3 +114,4 @@ def required(earned: Fraction, remaining: Fraction, goal: int) -> Optional[Fract
 def ceil_hundredth(value: Fraction) -> Fraction:
     """Требование округляется вверх, чтобы предложенная оценка достигала цели."""
     return Fraction(ceil(value * 100), 100)
+

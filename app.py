@@ -1,4 +1,4 @@
-"""Калькулятор оценок: локальный интерфейс. Формулы находятся в grades/planning."""
+"""Калькулятор оценки: локальный интерфейс. Формулы находятся в grades/planning."""
 import hashlib
 from pathlib import Path
 from threading import Lock
@@ -7,13 +7,14 @@ from uuid import uuid4
 
 import streamlit as st
 
+from charts import comparison_png
 from grades import (ceil_hundredth, contribution, decimal_text, fmt, normalize_work,
                     number, official, parse_grade, threshold, total_weight)
-from planning import analyze, apply_predictions, suggest_plan
+from planning import analyze, apply_predictions, compare_scenarios, make_scenario, suggest_plan
 from storage import DATA, Subject, decode, encode, import_subjects, load, save
 
 ROOT = Path(__file__).parent
-st.set_page_config(page_title='Калькулятор оценок', page_icon='📘', layout='wide')
+st.set_page_config(page_title='Калькулятор оценки', page_icon='📘', layout='wide')
 st.markdown('''<style>
 .block-container{max-width:1180px;padding-top:2rem;padding-bottom:4rem}
 html,body,[data-testid="stApp"]{font-size:18px}
@@ -117,7 +118,7 @@ def render_editor(key: str) -> None:
     except ValueError:
         st.caption('Сумма весов появится после исправления чисел.')
     a, b = st.columns([1, 1])
-    if a.button('Сохранить предмет', type='primary', use_container_width=True):
+    if a.button('Сохранить предмет', type='primary', width='stretch'):
         try:
             rows = [normalize_work(row, unit) for row in raw_rows]
             with write_lock():
@@ -128,7 +129,7 @@ def render_editor(key: str) -> None:
         else:
             st.session_state.flash = 'Предмет сохранён'
             go_to(saved)
-    if b.button('Отмена', use_container_width=True):
+    if b.button('Отмена', width='stretch'):
         st.session_state.pop('editor', None)
         if key == '__new__':
             go_to(next(iter(load()), '__new__'))
@@ -158,7 +159,81 @@ def scenario_keys(stamp: str, index: int) -> tuple[str, str]:
 def scenario_state(stamp: str) -> dict:
     """Сценарий хранится отдельно от временных полей экрана."""
     scenarios = st.session_state.setdefault('scenarios', {})
-    return scenarios.setdefault(stamp, dict(grades={}, fixed={}, notice=''))
+    return scenarios.setdefault(stamp, dict(grades={}, fixed={}, notice='', comparisons=[], comparison_notice=''))
+
+
+def store_comparison(rows: list, stamp: str) -> None:
+    state = scenario_state(stamp)
+    try:
+        name = st.session_state.get('comparison_name_' + stamp, '')
+        if name.strip().casefold() == 'реальные оценки':
+            raise ValueError('Выбери другое название: «Реальные оценки» — исходные данные.')
+        predictions = {i: st.session_state.get(scenario_keys(stamp, i)[0], '')
+                       for i, row in enumerate(rows) if row['grade'] is None}
+        snapshot = make_scenario(name, rows, predictions)
+        existing = next((i for i, item in enumerate(state['comparisons'])
+                         if item['name'].casefold() == snapshot['name'].casefold()), None)
+        if existing is not None:
+            state['comparisons'][existing] = snapshot
+        elif len(state['comparisons']) >= 6:
+            raise ValueError('Для сравнения можно добавить до 6 сценариев. Удали один из прежних.')
+        else:
+            state['comparisons'].append(snapshot)
+        state['comparison_notice'] = 'Сценарий добавлен в сравнение.'
+    except ValueError as exc:
+        state['comparison_notice'] = str(exc)
+
+
+def delete_comparison(stamp: str) -> None:
+    state = scenario_state(stamp)
+    name = st.session_state.get('comparison_delete_' + stamp)
+    state['comparisons'] = [item for item in state['comparisons'] if item['name'] != name]
+    state['comparison_notice'] = ''
+
+
+def render_comparison(rows: list, goal: int, stamp: str) -> None:
+    state = scenario_state(stamp)
+    st.subheader('Сравнение сценариев')
+    st.caption('Добавь текущие прогнозы под своим названием, затем измени оценки и добавь другой вариант. '
+               'Повторное название заменит прежний вариант. Сравнение хранится в текущем сеансе; '
+               'изменение реальных данных начинает новое сравнение.')
+    a, b = st.columns([3, 1.5], vertical_alignment='bottom')
+    a.text_input('Название сценария', value='Сценарий 1', max_chars=40, key='comparison_name_' + stamp)
+    b.button('Добавить в сравнение', key='compare_add_' + stamp, width='stretch',
+             on_click=store_comparison, args=(rows, stamp))
+    if state['comparison_notice']:
+        st.info(state['comparison_notice'])
+    if not state['comparisons']:
+        st.caption('После добавления появятся график и таблица. Реальные оценки останутся прежними.')
+        return
+    scenarios = [make_scenario('Реальные оценки', rows, {}), *state['comparisons']]
+    results = compare_scenarios(rows, goal, scenarios)
+    png = comparison_png(results, goal)
+    st.image(png, width='stretch')
+    st.caption('Тёмная часть — известный вклад, светлая — диапазон при оценках 0–10 за пустые работы. '
+               'Пунктир — порог цели до округления. Для цели 8 он равен 7,5. '
+               'Знак ≈ означает сокращённую подпись; точные значения есть в таблице.')
+    statuses = {'achieved': 'Цель достигнута', 'missed': 'Ниже цели',
+                'secured': 'Цель обеспечена', 'impossible': 'Цель недостижима', 'possible': 'Цель достижима'}
+    st.table([{'Сценарий': item['name'],
+               'Расчётный итог': fmt(item['minimum']) if item['complete'] else f"{fmt(item['minimum'])}–{fmt(item['maximum'])}",
+               'В ведомости': str(item['official_minimum']) if item['complete'] else f"{item['official_minimum']}–{item['official_maximum']}",
+               'Цель': statuses[item['status']]} for item in results])
+    with st.expander('Какие оценки вошли в сравнение'):
+        for scenario in state['comparisons']:
+            st.markdown('**' + scenario['name'] + '**')
+            trial = apply_predictions(rows, scenario['predictions'])
+            st.table([{'Работа': row['name'], 'Вес': fmt(row['weight']) + '%',
+                       'Оценка': '—' if row['grade'] is None else fmt(row['grade']),
+                       'Источник': 'Реальная оценка' if rows[i]['grade'] is not None else 'Прогноз'}
+                      for i, row in enumerate(trial)])
+    st.download_button('Скачать график PNG', png, file_name='scenario-comparison.png',
+                       mime='image/png', key='comparison_download_' + stamp)
+    a, b = st.columns([3, 1], vertical_alignment='bottom')
+    a.selectbox('Сценарий для удаления', [item['name'] for item in state['comparisons']],
+                 key='comparison_delete_' + stamp)
+    b.button('Удалить из сравнения', key='compare_delete_' + stamp, width='stretch',
+             on_click=delete_comparison, args=(stamp,))
 
 
 def remember_prediction(stamp: str, index: int) -> None:
@@ -234,9 +309,9 @@ def render_scenario(subject: Subject, key: str) -> None:
                 st.error(f"{row['name']}: {exc}")
                 invalid = True
         a, b = st.columns([1, 1])
-        a.button('Подобрать для цели', key='plan_' + stamp, type='primary', use_container_width=True,
+        a.button('Подобрать для цели', key='plan_' + stamp, type='primary', width='stretch',
                  on_click=fill_plan, args=(rows, goal, stamp), disabled=invalid)
-        b.button('Очистить сценарий', key='reset_' + stamp, use_container_width=True,
+        b.button('Очистить сценарий', key='reset_' + stamp, width='stretch',
                  on_click=fill_plan, args=(rows, goal, stamp, True))
         if state['notice']:
             st.warning(state['notice'])
@@ -257,6 +332,7 @@ def render_scenario(subject: Subject, key: str) -> None:
         plan = suggest_plan(rows, goal, fixed_values)
         if plan is not None:
             st.caption('Один допустимый вариант для цели: ' + '; '.join(f"{rows[i]['name']} — {fmt(v)}" for i, v in plan.items()) + '.')
+        render_comparison(rows, goal, stamp)
 
 
 
@@ -303,7 +379,7 @@ if 'route' in st.session_state:
     st.session_state.picker = routed_key
 if 'flash' in st.session_state:
     st.toast(st.session_state.pop('flash'))
-st.sidebar.title('Калькулятор оценок')
+st.sidebar.title('Калькулятор оценки')
 space = st.sidebar.radio('Раздел', ['Мои предметы', 'Учебные примеры'], key='space')
 is_demo = space == 'Учебные примеры'
 collection = examples if is_demo else subjects
@@ -374,5 +450,5 @@ with st.container(border=True):
     else:
         st.caption('Пока нет работ. Добавь их через «Изменить предмет».')
 with st.expander('Как устроено приложение'):
-    st.markdown('Браузер показывает экран Streamlit. **grades.py** проверяет ввод и считает взвешенную сумму; **planning.py** рассчитывает цели и сценарии; **storage.py** сохраняет реальные данные в JSON. Прогнозы остаются в текущем сеансе.')
+    st.markdown('Браузер показывает экран Streamlit. **grades.py** проверяет ввод и считает взвешенную сумму; **planning.py** рассчитывает цели и сравнивает сценарии; **charts.py** строит график; **storage.py** сохраняет реальные данные в JSON. Прогнозы и сравнения остаются в текущем сеансе.')
     st.caption('Подробнее — README.md и docs/ARCHITECTURE.md. Подробности расчёта не нужны для обычного использования.')

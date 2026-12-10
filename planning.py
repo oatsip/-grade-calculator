@@ -1,9 +1,9 @@
 """Цели и сценарии. Не зависит от Streamlit и файлов."""
 from fractions import Fraction
-from typing import Mapping, Optional, TypedDict
+from typing import Mapping, Optional, Sequence, TypedDict
 
 from grades import (Numeric, Work, ceil_hundredth, decimal_text,
-                    parse_grade, required, threshold, total_weight, totals, validate, validate_goal)
+                    official, parse_grade, required, threshold, total_weight, totals, validate, validate_goal)
 
 
 class Analysis(TypedDict):
@@ -68,3 +68,57 @@ def suggest_plan(rows: list[Work], goal: int,
     if final['earned'] < threshold(goal):
         raise ValueError('Не удалось подобрать допустимый план.')
     return plan
+
+
+class Scenario(TypedDict):
+    name: str
+    predictions: dict[int, Optional[str]]
+
+
+class Comparison(TypedDict):
+    name: str
+    minimum: Fraction
+    maximum: Fraction
+    official_minimum: int
+    official_maximum: int
+    complete: bool
+    status: str
+
+
+def make_scenario(name: str, rows: list[Work],
+                  predictions: Mapping[int, Optional[Numeric]]) -> Scenario:
+    """Снимок прогнозов: последующее редактирование не меняет этот словарь."""
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 40:
+        raise ValueError('Название сценария должно содержать от 1 до 40 символов.')
+    apply_predictions(rows, predictions)
+    return Scenario(name=name.strip(),
+                    predictions={i: parse_grade(value) for i, value in predictions.items()})
+
+
+def compare_scenarios(rows: list[Work], goal: int,
+                      scenarios: Sequence[Scenario]) -> list[Comparison]:
+    """Точные результаты и границы сценариев; неизвестное не заменяется фактом."""
+    if not analyze(rows, goal)['complete_weights']:
+        raise ValueError('Для сравнения нужно распределить все 100% весов.')
+    result = []
+    names = set()
+    for item in scenarios:
+        scenario = make_scenario(item['name'], rows, item['predictions'])
+        name = scenario['name']
+        if name.casefold() in names:
+            raise ValueError('Названия сравниваемых сценариев должны различаться.')
+        names.add(name.casefold())
+        info = analyze(apply_predictions(rows, scenario['predictions']), goal)
+        minimum, maximum = info['earned'], info['maximum']
+        complete = info['remaining'] == 0
+        if minimum >= threshold(goal):
+            status = 'achieved' if complete else 'secured'
+        elif maximum < threshold(goal):
+            status = 'missed' if complete else 'impossible'
+        else:
+            status = 'possible'
+        result.append(Comparison(name=name, minimum=minimum, maximum=maximum,
+                                 official_minimum=official(minimum),
+                                 official_maximum=official(maximum),
+                                 complete=complete, status=status))
+    return result
